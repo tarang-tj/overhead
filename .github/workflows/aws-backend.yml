@@ -1,0 +1,62 @@
+name: aws-backend
+# Gates the AWS backend (infra/) on every change to it or to the shared math it bundles,
+# and deploys OverheadStack from main with keyless OIDC (no stored AWS keys).
+# Deploy runs only once the repo variable AWS_DEPLOY_ROLE_ARN exists (output of the
+# OverheadGithubDeploy stack); until then this workflow is test-only.
+on:
+  push:
+    branches: [main]
+    paths: ["infra/**", "tools/lib/**", "web/orbit/**", "tests/fixtures/**", ".github/workflows/aws-backend.yml"]
+  pull_request:
+    paths: ["infra/**", "tools/lib/**", "web/orbit/**", "tests/fixtures/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: aws-backend
+  cancel-in-progress: false
+jobs:
+  gate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            infra/package-lock.json
+      # Root deps: the Lambdas bundle the site's shared math, which imports satellite.js.
+      - run: npm ci
+      - run: npm ci
+        working-directory: infra
+      - name: Typecheck, tests, synth with cdk-nag
+        run: npm run gate
+        working-directory: infra
+  deploy:
+    needs: gate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AWS_DEPLOY_ROLE_ARN != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            infra/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: infra
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-west-2
+      - name: Deploy OverheadStack
+        working-directory: infra
+        run: npx cdk deploy OverheadStack --require-approval never -c alertEmail="${{ vars.ALERT_EMAIL }}"

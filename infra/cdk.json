@@ -1,0 +1,8 @@
+{
+  "app": "node bin/overhead.ts",
+  "context": {
+    "region": "us-west-2",
+    "githubRepo": "tarang-tj/overhead",
+    "allowedOrigins": ["https://tarangj.com", "https://tarang-tj.github.io", "http://localhost:8080"]
+  }
+}

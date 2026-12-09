@@ -1,0 +1,29 @@
+{
+  "name": "overhead-infra",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AWS backend for Overhead: records the Amazon Leo and Starlink line every 6 h (CDK, Lambda, EventBridge, S3, DynamoDB, HTTP API).",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\"",
+    "synth": "cdk synth --quiet",
+    "gate": "npm run typecheck && npm test && npm run synth"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.1187.0",
+    "@aws-sdk/client-s3": "3.1187.0",
+    "@aws-sdk/lib-dynamodb": "3.1187.0",
+    "aws-cdk-lib": "2.278.0",
+    "cdk-nag": "3.1.0",
+    "constructs": "10.8.1"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "8.10.164",
+    "@types/node": "22.20.7",
+    "aws-cdk": "2.1149.0",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}
