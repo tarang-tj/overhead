@@ -2,19 +2,17 @@ name: aws-backend
 # Gates the AWS backend (infra/) on every change to it or to the shared math it bundles,
 # and deploys OverheadStack from main with keyless OIDC (no stored AWS keys).
 # Deploy runs only once the repo variable AWS_DEPLOY_ROLE_ARN exists (output of the
-# OverheadGithubDeploy stack); until then this workflow is test-only.
+# OverheadGithubDeploy stack) and the aws-prod environment (protected to main) is set up;
+# until then this workflow is test-only. The alert email is a secret so it is masked in logs.
 on:
   push:
     branches: [main]
-    paths: ["infra/**", "tools/lib/**", "web/orbit/**", "tests/fixtures/**", ".github/workflows/aws-backend.yml"]
+    paths: ["infra/**", "tools/lib/**", "web/orbit/**", "tests/fixtures/**", "package.json", "package-lock.json", ".github/workflows/aws-backend.yml"]
   pull_request:
-    paths: ["infra/**", "tools/lib/**", "web/orbit/**", "tests/fixtures/**"]
+    paths: ["infra/**", "tools/lib/**", "web/orbit/**", "tests/fixtures/**", "package.json", "package-lock.json", ".github/workflows/aws-backend.yml"]
   workflow_dispatch:
 permissions:
   contents: read
-concurrency:
-  group: aws-backend
-  cancel-in-progress: false
 jobs:
   gate:
     runs-on: ubuntu-24.04
@@ -38,6 +36,12 @@ jobs:
     needs: gate
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && vars.AWS_DEPLOY_ROLE_ARN != ''
     runs-on: ubuntu-24.04
+    # The deploy role trusts only this environment (not a branch ref); protect it to main.
+    environment: aws-prod
+    # Only deploys queue on this group, so a PR run can never cancel a pending main deploy.
+    concurrency:
+      group: aws-backend-deploy
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write
@@ -59,4 +63,9 @@ jobs:
           aws-region: us-west-2
       - name: Deploy OverheadStack
         working-directory: infra
-        run: npx cdk deploy OverheadStack --require-approval never -c alertEmail="${{ vars.ALERT_EMAIL }}"
+        env:
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+        run: |
+          # Without the secret, a deploy would remove the email subscription and budget.
+          if [ -z "$ALERT_EMAIL" ]; then echo "::error::set the ALERT_EMAIL secret on aws-prod"; exit 1; fi
+          npx cdk deploy OverheadStack --require-approval never -c alertEmail="$ALERT_EMAIL"

@@ -38,7 +38,8 @@ async function run(store: MemoryStore, f: ReturnType<typeof feed>, now = NOW) {
 test("baseline run records the same line the site computes, archives raw, emits no events", async () => {
   const store = new MemoryStore();
   const f = feed(leoGp, leoSatcat);
-  const results = await run(store, f);
+  const { results, errors } = await run(store, f);
+  assert.deepEqual(errors, []);
 
   assert.deepEqual(f.calls, [gpUrl("kuiper"), satcatUrl("KUIPER"), gpUrl("starlink"), satcatUrl("STARLINK")]);
   assert.deepEqual(results.map((r) => [r.key, r.events, r.baseline]), [["leo", 0, true], ["starlink", 0, true]]);
@@ -55,8 +56,8 @@ test("baseline run records the same line the site computes, archives raw, emits 
   for (const s of ["raising", "onStation", "descending", "unknown"] as const) {
     assert.equal(stages.filter((x) => x === s).length, site.stages[s], `stage ${s}`);
   }
-  assert.ok(store.raw.has("raw/2026-11-08/0600/kuiper-gp.json"));
-  assert.ok(store.raw.has("raw/2026-11-08/0600/starlink-satcat.json"));
+  assert.ok(store.raw.has("raw/2026-11-08/0600/kuiper-gp.json.gz"));
+  assert.ok(store.raw.has("raw/2026-11-08/0600/starlink-satcat.json.gz"));
 });
 
 test("second run emits arrivals and catalog drops against the stored state", async () => {
@@ -65,7 +66,7 @@ test("second run emits arrivals and catalog drops against the stored state", asy
   const dropped = leoGp.slice(0, 3);
   const arrival = { ...leoGp[3], NORAD_CAT_ID: 99001, OBJECT_NAME: "KUIPER-NEW" };
   const later = new Date(NOW.getTime() + 6 * 3600e3);
-  const results = await run(store, feed([...leoGp.slice(3), arrival], leoSatcat), later);
+  const { results } = await run(store, feed([...leoGp.slice(3), arrival], leoSatcat), later);
 
   const leo = store.events.filter((e) => e.key === "leo");
   assert.equal(results[0].events, 4);
@@ -77,17 +78,37 @@ test("second run emits arrivals and catalog drops against the stored state", asy
   assert.equal(store.snapshots.length, 4);
 });
 
-test("a truncated feed throws and leaves the stored state untouched", async () => {
+test("a truncated feed is refused and leaves the stored state untouched; force accepts it once", async () => {
   const store = new MemoryStore();
   await run(store, feed(leoGp, leoSatcat));
   const before = structuredClone(store.states.get("leo"));
-  await assert.rejects(run(store, feed(leoGp.slice(0, 40), leoSatcat)), /truncated download/);
+  const { results, errors } = await run(store, feed(leoGp.slice(0, 40), leoSatcat));
+  assert.deepEqual(results, []);
+  assert.deepEqual(errors.map((e) => e.key), ["leo", "starlink"]);
+  assert.match(errors[0].message, /truncated download/);
   assert.deepEqual(store.states.get("leo"), before);
   assert.equal(store.snapshots.length, 2);
+
+  const cacheDir = await mkdtemp(join(tmpdir(), "overhead-ingest-"));
+  const f = feed(leoGp.slice(0, 40), leoSatcat);
+  const forced = await runIngest({ store, now: NOW, force: ["leo"], fetchOpts: { fetchImpl: f.fetchImpl, cacheDir, now: NOW.getTime() } });
+  await rm(cacheDir, { recursive: true, force: true });
+  assert.deepEqual(forced.results.map((r) => r.key), ["leo"]);
+  assert.deepEqual(forced.errors.map((e) => e.key), ["starlink"]);
+  assert.equal(Object.keys(store.states.get("leo")!.stages).length, 40);
 });
 
-test("a CelesTrak non-200 stops the run before anything is written", async () => {
+test("a CelesTrak non-200 for one constellation does not block the other", async () => {
   const store = new MemoryStore();
-  await assert.rejects(run(store, feed(leoGp, leoSatcat, 429)), /CelesTrak 429/);
-  assert.equal(store.snapshots.length + store.raw.size + store.states.size, 0);
+  const ok = feed(leoGp, leoSatcat);
+  const fetchImpl = async (url: string) =>
+    url.includes("kuiper") || url.includes("KUIPER") ? { status: 429, text: async () => "" } : ok.fetchImpl(url);
+  const cacheDir = await mkdtemp(join(tmpdir(), "overhead-ingest-"));
+  const { results, errors } = await runIngest({ store, now: NOW, fetchOpts: { fetchImpl, cacheDir, now: NOW.getTime() } });
+  await rm(cacheDir, { recursive: true, force: true });
+  assert.deepEqual(errors.map((e) => e.key), ["leo"]);
+  assert.match(errors[0].message, /CelesTrak 429/);
+  assert.deepEqual(results.map((r) => r.key), ["starlink"]);
+  assert.equal(store.states.has("leo"), false);
+  assert.ok([...store.raw.keys()].every((k) => k.includes("starlink")));
 });

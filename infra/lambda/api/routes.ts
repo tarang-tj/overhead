@@ -1,5 +1,5 @@
 // Pure request routing for the read API, independent of API Gateway's event shape.
-//   GET /v1/line/{key}?days=N     line history (default 30, max 365 days)
+//   GET /v1/line/{key}?days=N     line history (default 30, max 90 days)
 //   GET /v1/events/{key}?limit=N  newest line events first (default 50, max 200)
 //   GET /v1/health                age of the latest snapshot per constellation; 503 when stale
 import { LINE_KEYS, isLineKey, type LineReader } from "../shared/types.ts";
@@ -41,7 +41,7 @@ export async function route(
     const key = parts[2];
     if (!isLineKey(key)) return notFound(`unknown constellation "${key}"; use ${LINE_KEYS.join(" or ")}`);
     if (parts[1] === "line") {
-      const days = intParam(query.days, 30, 365);
+      const days = intParam(query.days, 30, 90);
       if (days === null) return badRequest("days must be a positive integer");
       const since = new Date(now.getTime() - days * 86400000).toISOString();
       const points = await reader.snapshotsSince(key, since);

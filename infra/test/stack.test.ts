@@ -5,7 +5,7 @@ import { App } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { GithubDeployStack } from "../lib/github-deploy-stack.ts";
 import { OverheadStack } from "../lib/overhead-stack.ts";
-import { emfRecord } from "../lambda/ingest/handler.ts";
+import { emfRecord, parseForce } from "../lambda/ingest/handler.ts";
 
 const env = { account: "111111111111", region: "us-west-2" };
 const synth = (alertEmail?: string) => {
@@ -37,7 +37,7 @@ test("data stores: private encrypted bucket, on-demand table with PITR, both ret
 
 test("API is throttled, access-logged and CORS-limited to the site", () => {
   t.hasResourceProperties("AWS::ApiGatewayV2::Stage", {
-    DefaultRouteSettings: { ThrottlingRateLimit: 10, ThrottlingBurstLimit: 20 },
+    DefaultRouteSettings: { ThrottlingRateLimit: 2, ThrottlingBurstLimit: 5 },
     AccessLogSettings: Match.objectLike({ DestinationArn: Match.anyValue() }),
   });
   t.hasResourceProperties("AWS::ApiGatewayV2::Api", {
@@ -46,10 +46,14 @@ test("API is throttled, access-logged and CORS-limited to the site", () => {
 });
 
 test("staleness alarm pages on silence; budget only exists with an alert email", () => {
-  t.hasResourceProperties("AWS::CloudWatch::Alarm", {
-    MetricName: "SnapshotsWritten", ComparisonOperator: "LessThanThreshold", TreatMissingData: "breaching", Period: 43200,
-  });
-  t.resourceCountIs("AWS::CloudWatch::Alarm", 3);
+  for (const c of ["leo", "starlink"]) {
+    t.hasResourceProperties("AWS::CloudWatch::Alarm", {
+      MetricName: "SnapshotsWritten", Dimensions: [{ Name: "Constellation", Value: c }],
+      ComparisonOperator: "LessThanThreshold", TreatMissingData: "breaching",
+      Period: 3600, EvaluationPeriods: 13, DatapointsToAlarm: 13,
+    });
+  }
+  t.resourceCountIs("AWS::CloudWatch::Alarm", 4);
   t.resourceCountIs("AWS::Budgets::Budget", 0);
   t.resourceCountIs("AWS::SNS::Subscription", 0);
   const withEmail = synth("alerts@example.com");
@@ -57,18 +61,23 @@ test("staleness alarm pages on silence; budget only exists with an alert email",
   withEmail.hasResourceProperties("AWS::SNS::Subscription", { Protocol: "email", Endpoint: "alerts@example.com" });
 });
 
-test("GitHub deploy role trusts only main of the named repo", () => {
+test("GitHub deploy role trusts only the aws-prod environment of the named repo", () => {
   const g = Template.fromStack(new GithubDeployStack(new App(), "G", { env, githubRepo: "tarang-tj/overhead" }));
   g.hasResourceProperties("AWS::IAM::Role", {
     AssumeRolePolicyDocument: Match.objectLike({
       Statement: [Match.objectLike({
         Condition: {
-          StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com" },
-          StringLike: { "token.actions.githubusercontent.com:sub": "repo:tarang-tj/overhead:ref:refs/heads/main" },
+          StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": "repo:tarang-tj/overhead:environment:aws-prod" },
         },
       })],
     }),
   });
+});
+
+test("force payload accepts only known constellations", () => {
+  assert.deepEqual(parseForce({ force: ["leo", "oneweb", 3] }), ["leo"]);
+  assert.deepEqual(parseForce(undefined), []);
+  assert.deepEqual(parseForce({ force: "leo" }), []);
 });
 
 test("EMF record declares the metrics the alarm and dashboard read", () => {

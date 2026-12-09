@@ -11,24 +11,45 @@ export interface IngestOptions {
   /** Passed to fetchCelestrak (cacheDir, fetchImpl, now); the Lambda uses /tmp as the cache. */
   fetchOpts?: Record<string, unknown>;
   now?: Date;
+  /** Constellations whose plausibility check is skipped for this run (a real, verified fleet drop). */
+  force?: readonly LineKey[];
 }
 
 export interface IngestResult { key: LineKey; snapshot: Snapshot; events: number; baseline: boolean }
+export interface IngestRun { results: IngestResult[]; errors: Array<{ key: LineKey; message: string }> }
 
 /** S3 key prefix for this run's raw CelesTrak responses, e.g. raw/2026-12-09/0600. */
 export const rawPrefix = (iso: string) => `raw/${iso.slice(0, 10)}/${iso.slice(11, 16).replace(":", "")}`;
 
-export async function runIngest({ store, fetchOpts, now = new Date() }: IngestOptions): Promise<IngestResult[]> {
-  const at = now.toISOString();
-  const results: IngestResult[] = [];
+/**
+ * Each constellation is independent: one failing (a renamed CelesTrak group, a truncated feed)
+ * must not stop the other. Errors are collected and returned; the handler rethrows them after
+ * recording what succeeded, so the Errors alarm still fires.
+ */
+export async function runIngest({ store, fetchOpts, now = new Date(), force = [] }: IngestOptions): Promise<IngestRun> {
+  const run: IngestRun = { results: [], errors: [] };
   for (const key of LINE_KEYS) {
+    try {
+      run.results.push(await ingestOne(key, store, now, fetchOpts, force.includes(key)));
+    } catch (e) {
+      run.errors.push({ key, message: e instanceof Error ? e.message : String(e) });
+    }
+  }
+  return run;
+}
+
+async function ingestOne(
+  key: LineKey, store: LineStore, now: Date, fetchOpts: IngestOptions["fetchOpts"], force: boolean,
+): Promise<IngestResult> {
+  const at = now.toISOString();
+  {
     const c = CONSTELLATIONS[key];
     const { gp, satcat } = await fetchConstellation(c, fetchOpts);
     const gpRows = gp.data as GpRow[];
     const satcatRows = satcat.data as SatcatRow[];
 
     const prev = await store.readState(key);
-    assertPlausibleFeed(key, prev, gpRows.length);
+    if (!force) assertPlausibleFeed(key, prev, gpRows.length);
 
     const block = buildConstellation({
       key, label: c.label, catalogName: c.catalogName, gp: gpRows, satcat: satcatRows, now,
@@ -37,8 +58,8 @@ export async function runIngest({ store, fetchOpts, now = new Date() }: IngestOp
     const events = diffLine(key, prev, curr, satcatRows);
 
     const prefix = rawPrefix(at);
-    await store.archiveRaw(`${prefix}/${c.group}-gp.json`, gpRows);
-    await store.archiveRaw(`${prefix}/${c.group}-satcat.json`, satcatRows);
+    await store.archiveRaw(`${prefix}/${c.group}-gp.json.gz`, gpRows);
+    await store.archiveRaw(`${prefix}/${c.group}-satcat.json.gz`, satcatRows);
 
     const snapshot: Snapshot = {
       key,
@@ -59,7 +80,6 @@ export async function runIngest({ store, fetchOpts, now = new Date() }: IngestOp
     await store.putSnapshot(snapshot);
     // State goes last: if anything above throws, the next run diffs against the same baseline.
     await store.writeState(key, curr);
-    results.push({ key, snapshot, events: events.length, baseline: prev === null });
+    return { key, snapshot, events: events.length, baseline: prev === null };
   }
-  return results;
 }

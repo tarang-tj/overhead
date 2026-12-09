@@ -26,17 +26,22 @@ export class Monitoring extends Construct {
     const topic = new Topic(this, "Alerts", { enforceSSL: true });
     if (props.alertEmail) topic.addSubscription(new EmailSubscription(props.alertEmail));
 
-    const snapshots = new Metric({
-      namespace: "Overhead", metricName: "SnapshotsWritten", statistic: "Sum", period: Duration.hours(12),
+    // One staleness alarm per constellation, so Starlink failing cannot hide behind Leo succeeding.
+    // 13 one-hour periods, all required: with a 12 h period CloudWatch judges on the last real
+    // datapoint and ignores missing data, which delays the page to 24-36 h.
+    const stale = (c: string) => new Alarm(this, `LineStale-${c}`, {
+      alarmDescription: `No ${c} snapshot written in 13 h (two missed 6-hourly runs)`,
+      metric: new Metric({
+        namespace: "Overhead", metricName: "SnapshotsWritten", dimensionsMap: { Constellation: c },
+        statistic: "Sum", period: Duration.hours(1),
+      }),
+      threshold: 1, evaluationPeriods: 13, datapointsToAlarm: 13,
+      comparisonOperator: ComparisonOperator.LESS_THAN_THRESHOLD, treatMissingData: TreatMissingData.BREACHING,
     });
 
     this.alarms = [
-      // Missing data is breaching: an ingest that never runs emits nothing, and silence must page.
-      new Alarm(this, "LineStale", {
-        alarmDescription: "No line snapshot written in 12 h (two missed 6-hourly runs)",
-        metric: snapshots, threshold: 1, evaluationPeriods: 1,
-        comparisonOperator: ComparisonOperator.LESS_THAN_THRESHOLD, treatMissingData: TreatMissingData.BREACHING,
-      }),
+      stale("leo"),
+      stale("starlink"),
       new Alarm(this, "IngestErrors", {
         alarmDescription: "Ingest Lambda threw (CelesTrak non-200, truncated feed, or storage error)",
         metric: props.ingest.metricErrors({ period: Duration.hours(1), statistic: "Sum" }),

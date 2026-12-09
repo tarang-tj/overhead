@@ -47,7 +47,10 @@ export async function fetchCelestrak(url, {
   const hit = await readCache(file, ttlMs, now);
   if (hit) return { data: hit.data, fetchedAt: hit.fetchedAt, url, fromCache: true };
 
-  const res = await fetchImpl(url, { headers: { "User-Agent": USER_AGENT, Accept: "application/json" } });
+  const res = await fetchImpl(url, {
+    headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
+    signal: AbortSignal.timeout(60_000), // a stalled connection fails in 60 s, not at the Lambda timeout
+  });
   if (res.status !== 200) {
     throw Object.assign(new Error(`CelesTrak ${res.status} for ${url}; stopping per usage policy`), { status: res.status });
   }

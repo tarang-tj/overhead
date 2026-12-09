@@ -34,6 +34,8 @@ test("line history honours the days window", async () => {
   assert.deepEqual((r.body as { points: Snapshot[] }).points.map((p) => p.at), ["2026-12-09T06:00:00.000Z"]);
   const all = await route("GET", "/v1/line/leo", { days: "90" }, seeded(), NOW);
   assert.equal((all.body as { points: Snapshot[] }).points.length, 2);
+  const capped = await route("GET", "/v1/line/leo", { days: "365" }, seeded(), NOW);
+  assert.equal((capped.body as { days: number }).days, 90);
 });
 
 test("events come newest first and respect limit", async () => {

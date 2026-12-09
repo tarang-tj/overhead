@@ -1,4 +1,4 @@
-// Keyless CI deploys: GitHub Actions on main assumes this role through OIDC. The role can
+// Keyless CI deploys: the aws-prod GitHub environment assumes this role through OIDC. The role can
 // only assume the CDK bootstrap roles, so what it may change is bounded by `cdk bootstrap`,
 // and no long-lived access key exists anywhere.
 import { CfnOutput, Duration, Stack, Validations, type StackProps } from "aws-cdk-lib";
@@ -13,6 +13,7 @@ export interface GithubDeployStackProps extends StackProps {
 }
 
 const GITHUB_OIDC = "token.actions.githubusercontent.com";
+export const DEPLOY_ENVIRONMENT = "aws-prod";
 
 export class GithubDeployStack extends Stack {
   constructor(scope: Construct, id: string, props: GithubDeployStackProps) {
@@ -23,11 +24,15 @@ export class GithubDeployStack extends Stack {
     }).oidcProviderArn;
 
     const role = new Role(this, "DeployRole", {
-      description: `GitHub Actions deploy for ${props.githubRepo} (main only)`,
+      description: `GitHub Actions deploy for ${props.githubRepo} (environment ${DEPLOY_ENVIRONMENT})`,
       maxSessionDuration: Duration.hours(1),
       assumedBy: new WebIdentityPrincipal(providerArn, {
-        StringEquals: { [`${GITHUB_OIDC}:aud`]: "sts.amazonaws.com" },
-        StringLike: { [`${GITHUB_OIDC}:sub`]: `repo:${props.githubRepo}:ref:refs/heads/main` },
+        // Environment-scoped, not ref-scoped: any workflow on main (pages.yml also has id-token)
+        // would match a ref subject. The aws-prod environment is protected to main in repo settings.
+        StringEquals: {
+          [`${GITHUB_OIDC}:aud`]: "sts.amazonaws.com",
+          [`${GITHUB_OIDC}:sub`]: `repo:${props.githubRepo}:environment:${DEPLOY_ENVIRONMENT}`,
+        },
       }),
     });
     role.addToPolicy(new PolicyStatement({

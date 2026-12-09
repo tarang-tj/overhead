@@ -73,7 +73,9 @@ export class OverheadStack extends Stack {
     // No retries anywhere (Lambda async retries default to 2, EventBridge delivery retries too): a retry
     // would re-download from CelesTrak, which their usage policy asks us not to do. Next run is 6 h away.
     const ingest = fn("Ingest", "lambda/ingest/handler.ts", { memorySize: 1024, timeout: Duration.minutes(3), retryAttempts: 0 });
-    bucket.grantReadWrite(ingest);
+    // Read + put only: no DeleteObject(Version), so a bad run cannot erase the versioned history.
+    bucket.grantRead(ingest);
+    bucket.grantPut(ingest);
     table.grantWriteData(ingest);
     new Rule(this, "Every6Hours", {
       schedule: Schedule.rate(Duration.hours(6)),
@@ -92,7 +94,7 @@ export class OverheadStack extends Stack {
     // Throttle and access-log the default stage (escape hatch: the L2 stage does not expose both).
     const accessLogs = new LogGroup(this, "ApiAccessLogs", { retention: RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
     const stage = httpApi.defaultStage!.node.defaultChild as CfnStage;
-    stage.defaultRouteSettings = { throttlingRateLimit: 10, throttlingBurstLimit: 20 };
+    stage.defaultRouteSettings = { throttlingRateLimit: 2, throttlingBurstLimit: 5 };
     stage.accessLogSettings = {
       destinationArn: accessLogs.logGroupArn,
       format: JSON.stringify({
