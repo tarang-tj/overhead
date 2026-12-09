@@ -8,7 +8,7 @@ EventBridge rate(6 h) ──> Ingest Lambda ──> CelesTrak GP + SATCAT
                               ├─> S3   raw/<date>/<hhmm>/*.json.gz   (gzipped archive, Glacier IR after 30 d)
                               │        state/<key>.json              (per-satellite stage, versioned)
                               ├─> DynamoDB  LINE#<key>   / <time>                (snapshot)
-                              │             EVENTS#<key> / <time>#<norad>#<type> (line events)
+                              │             EVENTS#<key> / <baseline>#<norad>#<type> (line events, retry-safe)
                               └─> CloudWatch EMF metrics ──> alarms ──> SNS email
 HTTP API (2 rps, CORS to the site) ──> API Lambda ──> DynamoDB
   GET /v1/line/{leo|starlink}?days=30   GET /v1/events/{key}?limit=50   GET /v1/health

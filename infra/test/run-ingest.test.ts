@@ -112,3 +112,26 @@ test("a CelesTrak non-200 for one constellation does not block the other", async
   assert.equal(store.states.has("leo"), false);
   assert.ok([...store.raw.keys()].every((k) => k.includes("starlink")));
 });
+
+test("a retry after a partial failure re-emits events under the same keys (no duplicates in DynamoDB)", async () => {
+  class FlakyStore extends MemoryStore {
+    failWrites = 0;
+    async writeState(key: Parameters<MemoryStore["writeState"]>[0], state: Parameters<MemoryStore["writeState"]>[1]) {
+      if (this.failWrites-- > 0) throw new Error("S3 put failed");
+      return super.writeState(key, state);
+    }
+  }
+  const store = new FlakyStore();
+  await run(store, feed(leoGp, leoSatcat));
+  const next = feed([...leoGp.slice(2), { ...leoGp[2], NORAD_CAT_ID: 99002 }], leoSatcat);
+  const t1 = new Date(NOW.getTime() + 6 * 3600e3);
+  store.failWrites = 2; // events and snapshots land, state does not: both constellations fail late
+  const first = await run(store, next, t1);
+  assert.equal(first.errors.length, 2);
+  const keysOf = (evs: typeof store.events) => evs.map((e) => `${e.key}|${e.since}#${e.noradId}#${e.type}`).sort();
+  const attempt1 = keysOf(store.events);
+  store.events = [];
+  await run(store, feed([...leoGp.slice(2), { ...leoGp[2], NORAD_CAT_ID: 99002 }], leoSatcat), new Date(t1.getTime() + 600e3));
+  assert.ok(attempt1.length > 0);
+  assert.deepEqual(keysOf(store.events), attempt1);
+});

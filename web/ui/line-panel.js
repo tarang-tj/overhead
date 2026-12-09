@@ -1,6 +1,7 @@
 // The Line panel: Amazon Leo vs Starlink as supply chains. DOM only; data logic is in line-model.js.
 import { h, link, empty } from "./dom.js";
 import { lineModel } from "./line-model.js";
+import { mountHistory } from "./history-panel.js";
 
 function barChart(series, cls, title) {
   const W = 240, H = 44, n = series.length, bw = W / n;
@@ -78,5 +79,9 @@ export function renderLinePanel(el, line, { onColorMode = () => {} } = {}) {
     h("div", { class: "line-cols" }, m.columns.map(column)),
     h("footer", { class: "sources" }, h("span", {}, m.generatedText + ". Sources: "),
       m.sources.map((s) => [link(s.url, s.name), " "])));
+  // History is fetched lazily from the AWS backend; the panel above never waits on it.
+  const history = h("section", { class: "history", "aria-label": "The line over time" });
+  el.append(history);
+  mountHistory(history);
   return { setColorMode: toggle.setMode };
 }

@@ -23,7 +23,7 @@ test("arrivals, stage moves, decays and catalog drops become events", () => {
   assert.equal(by[3].type, "decayed");
   assert.equal(by[4].type, "leftCatalog");
   assert.deepEqual([by[9].type, by[9].from, by[9].to, by[9].name], ["arrived", null, "raising", "SAT-9"]);
-  assert.ok(ev.every((e) => e.at === "t2" && e.key === "leo"));
+  assert.ok(ev.every((e) => e.at === "t2" && e.since === "t1" && e.key === "leo"));
 });
 
 test("a feed that lost over 20% of the fleet is refused; small drops and baselines pass", () => {

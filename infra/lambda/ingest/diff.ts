@@ -41,7 +41,7 @@ export function diffLine(key: LineKey, prev: LineState | null, curr: LineState, 
   const decayed = new Set(satcat.filter((r) => r.DECAY_DATE).map((r) => String(r.NORAD_CAT_ID)));
   const events: LineEvent[] = [];
   const ev = (type: LineEvent["type"], id: string, from: Stage | null, to: Stage | null, name: string) =>
-    events.push({ key, at, type, noradId: Number(id), name, from, to });
+    events.push({ key, at, since: prev.generatedAt, type, noradId: Number(id), name, from, to });
 
   for (const [id, to] of Object.entries(curr.stages)) {
     const from = prev.stages[id];

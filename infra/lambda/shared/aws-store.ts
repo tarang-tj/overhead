@@ -1,7 +1,9 @@
 // AWS adapter for the storage ports: S3 for raw archives + per-satellite state,
 // DynamoDB (single table, on-demand) for the line history and events.
 //   snapshots: PK = LINE#<key>,   SK = <iso time>
-//   events:    PK = EVENTS#<key>, SK = <iso time>#<norad>#<type>
+//   events:    PK = EVENTS#<key>, SK = <since>#<norad>#<type>, where since is the baseline run the
+//              event was diffed against: a retry after a partial failure diffs against the same
+//              baseline (state is written last), so it overwrites instead of duplicating.
 import { gzipSync } from "node:zlib";
 import { GetObjectCommand, NoSuchKey, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
@@ -60,7 +62,7 @@ export class AwsLineStore implements LineStore, LineReader {
   async putEvents(events: LineEvent[]): Promise<void> {
     for (let i = 0; i < events.length; i += 25) {
       let requests: unknown[] = events.slice(i, i + 25).map((e) => ({
-        PutRequest: { Item: { PK: `EVENTS#${e.key}`, SK: `${e.at}#${e.noradId}#${e.type}`, ...e } },
+        PutRequest: { Item: { PK: `EVENTS#${e.key}`, SK: `${e.since}#${e.noradId}#${e.type}`, ...e } },
       }));
       for (let attempt = 0; requests.length > 0; attempt++) {
         if (attempt >= 6) throw new Error(`DynamoDB left ${requests.length} event writes unprocessed`);

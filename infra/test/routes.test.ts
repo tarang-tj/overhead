@@ -14,8 +14,8 @@ function seeded() {
   const s = new MemoryStore();
   s.snapshots.push(snap("leo", "2026-10-01T00:00:00.000Z"), snap("leo", "2026-12-09T06:00:00.000Z"), snap("starlink", "2026-12-09T06:00:00.000Z"));
   s.events.push(
-    { key: "leo", at: "2026-12-09T06:00:00.000Z", type: "arrived", noradId: 1, name: "A", from: null, to: "raising" },
-    { key: "leo", at: "2026-12-08T06:00:00.000Z", type: "reachedStation", noradId: 2, name: "B", from: "raising", to: "onStation" },
+    { key: "leo", at: "2026-12-09T06:00:00.000Z", since: "2026-12-09T00:00:00.000Z", type: "arrived", noradId: 1, name: "A", from: null, to: "raising" },
+    { key: "leo", at: "2026-12-08T06:00:00.000Z", since: "2026-12-08T00:00:00.000Z", type: "reachedStation", noradId: 2, name: "B", from: "raising", to: "onStation" },
   );
   return s;
 }

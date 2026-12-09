@@ -37,6 +37,8 @@ export type EventType = "arrived" | "reachedStation" | "startedDescent" | "decay
 export interface LineEvent {
   key: LineKey;
   at: string;
+  /** generatedAt of the state this event was diffed against; part of the key so a retry overwrites. */
+  since: string;
   type: EventType;
   noradId: number;
   name: string;
