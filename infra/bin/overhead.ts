@@ -22,6 +22,7 @@ new GithubDeployStack(app, "OverheadGithubDeploy", {
   env,
   description: "GitHub Actions OIDC deploy role for Overhead",
   githubRepo: ctx("githubRepo"),
+  immutableSubjectPrefix: ctx("githubImmutableSubjectPrefix") || undefined,
   existingProviderArn: ctx("githubOidcProviderArn") || undefined,
 });
 

@@ -8,6 +8,11 @@ import type { Construct } from "constructs";
 export interface GithubDeployStackProps extends StackProps {
   /** owner/repo allowed to deploy. */
   githubRepo: string;
+  /**
+   * Immutable subject prefix, e.g. "repo:owner@123/repo@456". Repos with GitHub's immutable OIDC
+   * subjects (GET /repos/{repo}/actions/oidc/customization/sub) send this instead of "repo:owner/repo".
+   */
+  immutableSubjectPrefix?: string;
   /** ARN of an existing GitHub OIDC provider (an account holds only one per URL). */
   existingProviderArn?: string;
 }
@@ -31,7 +36,9 @@ export class GithubDeployStack extends Stack {
         // would match a ref subject. The aws-prod environment is protected to main in repo settings.
         StringEquals: {
           [`${GITHUB_OIDC}:aud`]: "sts.amazonaws.com",
-          [`${GITHUB_OIDC}:sub`]: `repo:${props.githubRepo}:environment:${DEPLOY_ENVIRONMENT}`,
+          // Both subject forms, so switching the repo's OIDC subject setting cannot break deploys.
+          [`${GITHUB_OIDC}:sub`]: [`repo:${props.githubRepo}`, props.immutableSubjectPrefix]
+            .filter(Boolean).map((prefix) => `${prefix}:environment:${DEPLOY_ENVIRONMENT}`),
         },
       }),
     });

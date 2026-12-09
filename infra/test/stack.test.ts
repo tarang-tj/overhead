@@ -61,13 +61,18 @@ test("staleness alarm pages on silence; budget only exists with an alert email",
   withEmail.hasResourceProperties("AWS::SNS::Subscription", { Protocol: "email", Endpoint: "alerts@example.com" });
 });
 
-test("GitHub deploy role trusts only the aws-prod environment of the named repo", () => {
-  const g = Template.fromStack(new GithubDeployStack(new App(), "G", { env, githubRepo: "tarang-tj/overhead" }));
+test("GitHub deploy role trusts only aws-prod of the named repo, in both subject formats", () => {
+  const g = Template.fromStack(new GithubDeployStack(new App(), "G", {
+    env, githubRepo: "tarang-tj/overhead", immutableSubjectPrefix: "repo:tarang-tj@234515000/overhead@1450046348",
+  }));
   g.hasResourceProperties("AWS::IAM::Role", {
     AssumeRolePolicyDocument: Match.objectLike({
       Statement: [Match.objectLike({
         Condition: {
-          StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": "repo:tarang-tj/overhead:environment:aws-prod" },
+          StringEquals: { "token.actions.githubusercontent.com:aud": "sts.amazonaws.com", "token.actions.githubusercontent.com:sub": [
+            "repo:tarang-tj/overhead:environment:aws-prod",
+            "repo:tarang-tj@234515000/overhead@1450046348:environment:aws-prod",
+          ] },
         },
       })],
     }),
