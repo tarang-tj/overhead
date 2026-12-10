@@ -12,9 +12,9 @@ export function mountSignalPanel() {
   const parts = h("p", { class: "muted sig-parts" });
   const el = h("section", { class: "signal", "aria-label": "Signal from here" },
     h("h3", {}, "Signal from here"),
-    headline, meter, detail, parts,
-    h("p", { class: "muted" }, LEGEND),
-    h("details", {}, h("summary", {}, "How this is computed"), h("p", { class: "muted" }, MODEL_LINE), h("p", { class: "muted" }, CAVEAT)));
+    headline, meter, detail,
+    h("details", {}, h("summary", {}, "What this means and how it is computed"),
+      parts, h("p", { class: "muted" }, LEGEND), h("p", { class: "muted" }, MODEL_LINE), h("p", { class: "muted" }, CAVEAT)));
   let last = "";
   return {
     el,
@@ -43,5 +43,5 @@ export function cardSignalBlock(sig) {
     h("svg:svg", { viewBox: `0 0 ${m.w} ${m.h}`, role: "img", "aria-label": m.label },
       h("svg:path", { d: m.path, fill: "none" }),
       h("svg:circle", { cx: m.best.x.toFixed(1), cy: m.best.y.toFixed(1), r: "3" })),
-    h("figcaption", {}, m.text, h("br"), h("span", { class: "muted" }, "Higher on the chart = stronger. ", MODEL_LINE)));
+    h("figcaption", {}, m.text, h("br"), h("span", { class: "muted" }, "Path loss across this pass; higher on the chart = stronger. Model: 3GPP TR 38.811 via NVIDIA Sionna + OpenNTN.")));
 }
