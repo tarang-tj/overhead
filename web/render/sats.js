@@ -11,6 +11,7 @@ const ON_STATION_DIM = 0.78;
 const STAGE_OTHER_DIM = 0.3; // stage mode is about leo/starlink; every other category recedes
 const STAGE_POP = 2.4; // raising/descending points are drawn larger in stage mode so the few stand out
 const SHADOW_ALPHA = 0.28;
+const SIGNAL_LOW_DIM = 0.45; // Leo/Starlink below 10 deg in the signal look
 
 /** noradId -> 1 (raising) / 2 (descending) from line.json stageIds; everything else is on station (0). */
 export function stageCodes(sats, line) {
@@ -85,8 +86,29 @@ export function createSatPoints({ sats, line, pixelRatio = 1 }) {
     colAttr.needsUpdate = true;
   }
 
+  /**
+   * Signal look (Look Up): q[i] in 0..1 is the signal from here, -1 means no signal
+   * (below 10 deg, or not Amazon Leo / Starlink). Stronger = whiter and larger; the rest recede.
+   */
+  function applySignal(q) {
+    for (let i = 0; i < n; i++) {
+      const base = CATEGORY_RGB[cIdx[i]];
+      const s = q[i];
+      if (s >= 0) {
+        const w = 0.12 + 0.6 * s;
+        col[i * 4] = base[0] + (1 - base[0]) * w; col[i * 4 + 1] = base[1] + (1 - base[1]) * w; col[i * 4 + 2] = base[2] + (1 - base[2]) * w;
+        sizes[i] = 0.75 + 1.9 * s;
+      } else {
+        const dim = cIdx[i] === IDX_LEO || cIdx[i] === IDX_STARLINK ? SIGNAL_LOW_DIM : STAGE_OTHER_DIM;
+        col[i * 4] = base[0] * dim; col[i * 4 + 1] = base[1] * dim; col[i * 4 + 2] = base[2] * dim;
+        sizes[i] = 0.7;
+      }
+    }
+    colAttr.needsUpdate = sizeAttr.needsUpdate = true;
+  }
+
   return {
-    points, categoryIdx: cIdx, recolor,
+    points, categoryIdx: cIdx, recolor, applySignal,
     /** Velocity (km/s) from the last two sweeps; zeros until the second one arrives. */
     velocityOf(i, out) {
       if (!vPrev || !next || flags[i] === 2) return out.set(0, 0, 0);

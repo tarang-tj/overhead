@@ -159,3 +159,13 @@ body.no-webgl #scene { display: none; }
 .leo .spark-orbit polyline { stroke: var(--leo); }
 .events { list-style: none; padding: 0; margin: 8px 0; font-size: 12px; }
 .events li { margin: 3px 0; }
+/* Signal look (Look Up panel + card pass chart) */
+.signal { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.signal h3 { margin: 0 0 4px; font-size: 14px; }
+.sig-head { margin: 0 0 6px; font-weight: 600; }
+.sig-meter { height: 6px; border-radius: 3px; background: rgba(158, 197, 255, 0.14); overflow: hidden; margin: 0 0 6px; }
+.sig-meter span { display: block; height: 100%; background: linear-gradient(90deg, var(--starlink), #fff1c9); transition: width 0.4s ease; }
+.sig-detail { margin: 0 0 2px; font-size: 13px; }
+.sig-chart path { stroke: #fff1c9; stroke-width: 1.6; }
+.sig-chart circle { fill: #fff1c9; }
+.signal details summary { cursor: pointer; font-size: 13px; color: var(--muted); }

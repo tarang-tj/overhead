@@ -9,6 +9,8 @@ import { DEFAULT_CATEGORIES, headerText, observerLabel, FLAT_HORIZON_NOTE } from
 import { mountSearch, mountLocation, mountLegend } from "./explore-panel.js";
 import { mountTimeBar } from "./time-bar.js";
 import { mountCard, mountIdentify } from "./card-panel.js";
+import { mountSignalPanel } from "./signal-panel.js";
+import { lossBounds } from "../orbit/signal.js";
 
 export const SUBTITLE = "Every active satellite over you, now or any time you pick.";
 const TABS = [["orbit", "Orbit"], ["line", "The Line"], ["lookup", "Look Up"], ["tonight", "Tonight"]];
@@ -25,7 +27,7 @@ export function badgeText(gpMeta, now = Date.now()) {
 
 export function mountUi({
   root, line, passes, horizon, gpMeta, onMode, onLook, onHighlight, onColorMode, getStats,
-  satIndex, categories = DEFAULT_CATEGORIES, onLocation, onTime, onSpeed, onFilter, onSelect, getSatInfo, getSatState, onIdentify, onSkyTap,
+  satIndex, categories = DEFAULT_CATEGORIES, onLocation, onTime, onSpeed, onFilter, onSelect, getSatInfo, getSatState, onIdentify, onSkyTap, signalTable = null,
 }) {
   const tonightState = { showAll: false };
   const badge = h("p", { class: "badge", role: "status" }, badgeText(gpMeta));
@@ -56,6 +58,9 @@ export function mountUi({
   const lineApi = renderLinePanel(linePanel, line, { onColorMode: (m) => onColorMode?.(m) });
   renderTonightPanel(tonightPanel, passes, { onHighlight: (id) => onHighlight(id), state: tonightState });
   const look = mountLookControls({ surface, panel: lookPanel, onLook, onSkyTap });
+  const signalBounds = signalTable ? lossBounds(signalTable) : null;
+  const signal = signalTable ? mountSignalPanel() : null;
+  if (signal) lookPanel.append(signal.el);
 
   // v2 pieces mount only when the caller supplies their callbacks, so v1 callers keep working.
   const nameOf = new Map((satIndex || []).map((s) => [s.noradId, s]));
@@ -64,7 +69,7 @@ export function mountUi({
     onLocation: (obs) => { onLocation(obs); }, onState: (isYou) => { youLabel = isYou; labelOverride = null; paintObserver(); if (lastStats) setStats(lastStats); } }) : null;
   const legend = onFilter ? mountLegend({ categories, onFilter }) : null;
   const timeBar = onTime ? mountTimeBar({ gpMeta, onTime, onSpeed }) : null;
-  const card = getSatInfo ? mountCard({ satIndex, categories, getSatInfo, getSatState, onShowInSky: (az, el) => { select("lookup", true); look.lookAt(az, el); } }) : null;
+  const card = getSatInfo ? mountCard({ satIndex, categories, getSatInfo, getSatState, signalTable, onShowInSky: (az, el) => { select("lookup", true); look.lookAt(az, el); } }) : null;
   if (onIdentify) {
     lookPanel.append(mountIdentify({ onIdentify, nameOf: (id) => nameOf.get(id)?.name, categoryOf: (id) => nameOf.get(id)?.category,
       categories, onPick: (id) => pick(id) }));
@@ -117,6 +122,8 @@ export function mountUi({
 
   return {
     setMode, setStats,
+    /** 1 Hz from main: renderer.signalNow() (null when nothing is up or the look is off). */
+    setSignal(now) { signal?.set(now, signalBounds); },
     showCard: openCard,
     setObserverLabel(text) { labelOverride = text || null; paintObserver(); },
     setSimTime(date) { simDate = date || null; timeBar?.setSimTime(date); },

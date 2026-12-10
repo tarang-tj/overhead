@@ -1,0 +1,37 @@
+name: signal-table
+# Rebuilds web/data/signal-table.json from OpenNTN (3GPP TR 38.811 for NVIDIA Sionna)
+# on CPU and fails if it differs from the committed table by more than 0.01 dB.
+# The site never runs Python; this job proves the shipped numbers come from the model.
+on:
+  push:
+    paths:
+      - "tools/signal/**"
+      - "web/data/signal-table.json"
+      - ".github/workflows/signal-table.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  table:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CPU torch, Sionna, OpenNTN
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --index-url https://download.pytorch.org/whl/cpu "torch==2.15.0"
+          python -m pip install "openntn==2.2.0" "sionna==2.2.1"
+          python -m pip list | grep -Ei "torch|sionna|openntn|drjit|mitsuba"
+      - name: Build table
+        run: python tools/signal/build_signal_table.py --out /tmp/signal-table.json
+      - name: Compare with committed table
+        if: hashFiles('web/data/signal-table.json') != ''
+        run: python tools/signal/build_signal_table.py --check web/data/signal-table.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signal-table
+          path: /tmp/signal-table.json
