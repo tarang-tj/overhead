@@ -19,11 +19,12 @@ import { createSatPoints, createHighlight } from "./sats.js";
 import { createStars } from "./stars.js";
 import { createTrails } from "./trails.js";
 import { createLookup } from "./lookup.js";
+import { createSignalGlow } from "./signal-glow.js";
 import { placeZoomCamera, placeLookCamera, lookGroupMatrix, updateClip, easeToward } from "./camera-rig.js";
 import { smoothstep } from "./zoom.js";
 import { createZoomDriver } from "./zoom-driver.js";
 
-export async function createOverheadRenderer({ canvas, sats, horizon, line, now = () => new Date() }) {
+export async function createOverheadRenderer({ canvas, sats, horizon, line, signalTable = null, now = () => new Date() }) {
   const satList = Array.isArray(sats) ? sats : [];
   const profileOf = (h) => (h && Array.isArray(h.horizonElDeg) && h.horizonElDeg.length >= 3 ? h.horizonElDeg : null);
   let obs = UWB, profile = profileOf(horizon);
@@ -41,8 +42,9 @@ export async function createOverheadRenderer({ canvas, sats, horizon, line, now 
   const satsObj = createSatPoints({ sats: satList, line, pixelRatio });
   const trails = createTrails({ sats: satList, satsObj });
   const highlightObj = createHighlight(pixelRatio);  const lookup = createLookup();
+  const glow = createSignalGlow({ sats: satList, satsObj, table: signalTable, pixelRatio });
   lookup.setProfile(profile); lookup.setPeaks(profile && horizon.peaks); lookup.group.matrixAutoUpdate = false;
-  scene.add(stars, earth.group, earth.atmosphere, satsObj.points, trails.obj, highlightObj.obj, lookup.group);
+  scene.add(stars, earth.group, earth.atmosphere, satsObj.points, trails.obj, highlightObj.obj, glow.obj, lookup.group);
 
   const controls = new OrbitControls(camera, canvas);
   Object.assign(controls, { enableDamping: true, dampingFactor: 0.08, enablePan: false, minDistance: 7500, maxDistance: 90000, rotateSpeed: 0.6, enabled: false });
@@ -65,8 +67,10 @@ export async function createOverheadRenderer({ canvas, sats, horizon, line, now 
     satsObj.push(res, performance.now(), snapN > 0);
     if (snapN > 0) snapN--;
     census.run(res);
+    glow.onSweep(res.positions, new Date(res.timeMs), obs);
     if (mode === "orbit" && highlightIdx >= 0) trails.updateArc(highlightIdx, new Date(res.timeMs));
   });
+  const resignal = () => { const l = propagator.latest(); if (l) glow.onSweep(l.positions, new Date(l.timeMs), obs); };
   /** Sim time jumped or changed speed: resweep now, snap instead of lerping, and size the sweep cadence to the speed. */
   function clockChanged() {
     snapN = 2;
@@ -113,6 +117,7 @@ export async function createOverheadRenderer({ canvas, sats, horizon, line, now 
     earth.group.rotation.z = gmst;
     earth.setSun(sunEciUnit(date));
     satsObj.update(tMs);
+    glow.frame(tMs);
     if (mode === "lookup" || mode === "tonight") trails.updateTails(true);
     else if (mode !== "orbit" || highlightIdx < 0) trails.hide();
 
@@ -167,7 +172,14 @@ export async function createOverheadRenderer({ canvas, sats, horizon, line, now 
       easing = mode === "orbit" && highlightIdx >= 0 && !reduceMotion();
     },
     /** "constellation" (Leo amber, Starlink blue) or "stage" (raising green, descending red, on station dimmed). */
-    setColorMode(m) { satsObj.recolor(m === "stage" ? "stage" : "constellation"); },
+    setColorMode(m) {
+      const signal = m === "signal" && glow.available;
+      glow.setActive(signal);
+      if (signal) resignal();
+      else satsObj.recolor(m === "stage" ? "stage" : "constellation");
+    },
+    /** Look Up signal look: the strongest link right now ({ name, elDeg, totalDb, ... }) or null. */
+    signalNow: () => glow.strongest(),
     stats: () => ({ ...census.get(), ...q.stats(), lastPassMs: propagator.lastPassMs }),
     litFraction: probe.litFraction,
     /** Move the Look Up / Tonight vantage point. horizon = UWB terrain profile or null for a flat 0 deg ring. */
@@ -177,7 +189,7 @@ export async function createOverheadRenderer({ canvas, sats, horizon, line, now 
       profile = profileOf(h);
       lookup.setProfile(profile);
       lookup.setPeaks(profile && h.peaks); // peak labels only exist for the UWB horizon
-      if (propagator.latest()) census.run(propagator.latest());
+      if (propagator.latest()) { census.run(propagator.latest()); resignal(); }
     },
     /** null = live wall clock (speed back to 1). A Date pins sim time there and it advances at the current speed. */
     setTime(d) { sim.setTime(d); clockChanged(); },
@@ -195,7 +207,7 @@ export async function createOverheadRenderer({ canvas, sats, horizon, line, now 
       off();
       propagator.dispose();
       controls.dispose();
-      earth.dispose(); patch.dispose(); markers.dispose(); satsObj.dispose(); trails.dispose(); highlightObj.dispose(); lookup.dispose();
+      earth.dispose(); patch.dispose(); markers.dispose(); satsObj.dispose(); trails.dispose(); highlightObj.dispose(); glow.dispose(); lookup.dispose();
       stars.geometry.dispose(); stars.material.dispose(); probe.dispose();
       renderer.dispose();
     },

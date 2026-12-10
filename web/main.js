@@ -20,10 +20,10 @@ async function loadJson(path) {
   }
 }
 
-async function startRenderer(canvas, sats, horizon, line) {
+async function startRenderer(canvas, sats, horizon, line, signalTable) {
   try {
     const { createOverheadRenderer } = await import("./render/renderer.js");
-    return await createOverheadRenderer({ canvas, sats, horizon, line });
+    return await createOverheadRenderer({ canvas, sats, horizon, line, signalTable });
   } catch (err) {
     console.warn(`[main] 3D view unavailable: ${err?.message || err}`);
     state.errors.push(String(err?.message || err));
@@ -51,22 +51,23 @@ function setMode(mode) {
   }
   state.renderer.skipZoom?.();
   state.explore?.onModeChange(mode);
-  state.renderer.setColorMode(mode === "line" ? "stage" : "constellation");
+  state.renderer.setColorMode(mode === "line" ? "stage" : mode === "lookup" ? "signal" : "constellation");
   state.renderer.setMode(mode === "line" ? "orbit" : mode);
 }
 
 async function boot() {
   const canvas = document.getElementById("scene");
   const categories = await loadJson("web/data/categories.json");
-  const [gp, line, passes, horizon, satcat] = await Promise.all([
+  const [gp, line, passes, horizon, satcat, signalTable] = await Promise.all([
     loadGp({ categories }),
     loadJson("web/data/line.json"),
     loadJson("web/data/passes.json"),
     loadJson("web/data/horizon.json"),
     loadJson("web/data/satcat-lite.json"),
+    loadJson("web/data/signal-table.json"),
   ]);
   state.gpMeta = { mode: gp.mode, fetchedAt: gp.fetchedAt, count: gp.sats.length, epochAt: medianEpoch(gp.sats) };
-  state.renderer = await startRenderer(canvas, gp.sats, horizon, line);
+  state.renderer = await startRenderer(canvas, gp.sats, horizon, line, signalTable);
 
   const ctx = { renderer: state.renderer, ui: null, horizon, satcat, satsById: new Map(gp.sats.map((x) => [x.noradId, x])) };
   const explore = exploreCallbacks(ctx);
@@ -83,7 +84,7 @@ async function boot() {
     onLocation: explore.onLocation, onTime: explore.onTime, onSpeed: explore.onSpeed,
     onFilter: explore.onFilter, onSelect: explore.onSelect,
     getSatInfo: explore.getSatInfo, onIdentify: explore.onIdentify,
-    onSkyTap: explore.onSkyTap, getSatState: explore.getSatState,
+    onSkyTap: explore.onSkyTap, getSatState: explore.getSatState, signalTable,
   });
   canvas.addEventListener("pointerdown", explore.onPointerDown);
   canvas.addEventListener("click", explore.onCanvasClick);
@@ -100,6 +101,7 @@ async function boot() {
     if (s) state.ui?.setStats(s);
     const t = state.renderer?.simTime?.();
     if (t) state.ui?.setSimTime?.(t);
+    state.ui?.setSignal?.(state.mode === "lookup" ? state.renderer?.signalNow?.() ?? null : null);
   }, 1000);
   state.ready = true;
 }

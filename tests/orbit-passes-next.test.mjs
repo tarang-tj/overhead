@@ -20,8 +20,17 @@ test("nextPass equals the first findPasses pass, field for field", () => {
   for (const omm of gp.slice(0, 40)) {
     const rec = satrecOrNull(omm);
     const first = findPasses(rec, times, sun)[0] ?? null;
-    assert.deepEqual(nextPass(rec, UWB, from), first, omm.OBJECT_NAME);
-    if (first) compared += 1;
+    const got = nextPass(rec, UWB, from);
+    // nextPass also carries the per-sample profile for the card's signal chart.
+    const { profile, ...rest } = got ?? {};
+    assert.deepEqual(got ? rest : null, first, omm.OBJECT_NAME);
+    if (first) {
+      compared += 1;
+      assert.equal(profile[0][0], Date.parse(first.start), `${omm.OBJECT_NAME} profile starts at the pass start`);
+      assert.equal(profile.at(-1)[0], Date.parse(first.end), `${omm.OBJECT_NAME} profile ends at the pass end`);
+      assert.ok(profile.every(([, el, r]) => el >= 10 && r > 0), `${omm.OBJECT_NAME} profile samples above 10 deg`);
+      assert.equal(Math.max(...profile.map((p) => p[1])), Math.round(first.peakElDeg * 100) / 100);
+    }
   }
   assert.ok(compared > 5, `expected several satellites with a pass in 48 h, got ${compared}`);
 });

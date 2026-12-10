@@ -15,7 +15,7 @@ export function sunTimeline(times, obs = UWB) {
  * samples above minEl. With `firstOnly` the scan returns as soon as the first
  * pass closes.
  */
-function scan(satrec, times, sunAt, { minElDeg, obs }, firstOnly) {
+function scan(satrec, times, sunAt, { minElDeg, obs, withProfile = false }, firstOnly) {
   const passes = [];
   let cur = null;
   const close = () => {
@@ -36,7 +36,10 @@ function scan(satrec, times, sunAt, { minElDeg, obs }, firstOnly) {
     }
     if (!cur) {
       cur = { start: times[i].toISOString(), startAzDeg: la.azDeg, peakElDeg: -Infinity, clippedStart: i === 0 };
+      if (withProfile) cur.profile = [];
     }
+    // [epoch ms, elevation deg, range km] per sample, for the card's signal chart.
+    if (withProfile) cur.profile.push([times[i].getTime(), Math.round(la.elDeg * 100) / 100, Math.round(la.rangeKm * 10) / 10]);
     const sun = sunAt(i);
     if (canBeSeen({ elDeg: la.elDeg, sunlit: isSunlit(eci, sun.unit), sunElDeg: sun.elDeg }, minElDeg)) {
       cur.visibleStart ??= times[i].toISOString();
@@ -73,7 +76,7 @@ export function nextPass(satrec, obs, from, { hours = 48, stepSec = 20, minElDeg
     if (!s) { s = { unit: sunEciUnit(times[i]), elDeg: sunElevationDeg(times[i], obs) }; cache.set(i, s); }
     return s;
   };
-  return scan(satrec, times, sunAt, { minElDeg, obs }, true)[0] ?? null;
+  return scan(satrec, times, sunAt, { minElDeg, obs, withProfile: true }, true)[0] ?? null;
 }
 
 export function makeTimes(start, hours, stepSec) {
