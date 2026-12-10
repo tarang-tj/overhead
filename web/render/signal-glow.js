@@ -16,7 +16,8 @@ export function createSignalGlow({ sats, satsObj, table, pixelRatio = 1 }) {
   const q = new Float32Array(n).fill(-1);
   const bounds = table ? lossBounds(table) : null;
   const cat = satsObj.categoryIdx;
-  const include = (i) => cat[i] === IDX_LEO || cat[i] === IDX_STARLINK;
+  // Leo/Starlink only, and only categories the legend filter shows (no ring on a hidden point).
+  const include = (i) => (cat[i] === IDX_LEO || cat[i] === IDX_STARLINK) && (!satsObj.shown || !!satsObj.shown[cat[i]]);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(3), 3));
@@ -33,10 +34,10 @@ export function createSignalGlow({ sats, satsObj, table, pixelRatio = 1 }) {
 
   return {
     obj: ring,
-    available: !!table,
+    available: !!bounds,
     /** Turn the signal look on (Look Up) or off (back to the plain colours). */
     setActive(on) {
-      active = !!on && !!table;
+      active = !!on && !!bounds;
       ring.visible = false;
       if (!active) best = -1;
     },

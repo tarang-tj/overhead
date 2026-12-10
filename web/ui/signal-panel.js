@@ -7,7 +7,7 @@ import { CAVEAT, LEGEND, MODEL_LINE, cardSignalModel, signalPanelModel } from ".
 export function mountSignalPanel() {
   const headline = h("p", { class: "sig-head" });
   const fill = h("span", {});
-  const meter = h("div", { class: "sig-meter", role: "meter", "aria-label": "Signal from here, weakest at 10 deg to strongest straight overhead", "aria-valuemin": "0", "aria-valuemax": "100" }, fill);
+  const meter = h("div", { class: "sig-meter", role: "meter", "aria-label": "Signal from here: empty at 10 deg up, full for a 550 km satellite straight overhead", "aria-valuemin": "0", "aria-valuemax": "100" }, fill);
   const detail = h("p", { class: "sig-detail" });
   const parts = h("p", { class: "muted sig-parts" });
   const el = h("section", { class: "signal", "aria-label": "Signal from here" },
@@ -36,12 +36,12 @@ export function mountSignalPanel() {
 }
 
 /** Card block for one pass's signal, or null when there is nothing to draw. */
-export function cardSignalBlock(sig) {
-  const m = cardSignalModel(sig);
+export function cardSignalBlock(sig, partial = false) {
+  const m = cardSignalModel(sig, { partial });
   if (!m) return null;
   return h("figure", { class: "chart sig-chart" },
     h("svg:svg", { viewBox: `0 0 ${m.w} ${m.h}`, role: "img", "aria-label": m.label },
       h("svg:path", { d: m.path, fill: "none" }),
       h("svg:circle", { cx: m.best.x.toFixed(1), cy: m.best.y.toFixed(1), r: "3" })),
-    h("figcaption", {}, m.text, h("br"), h("span", { class: "muted" }, "Path loss across this pass; higher on the chart = stronger. Model: 3GPP TR 38.811 via NVIDIA Sionna + OpenNTN.")));
+    h("figcaption", {}, m.text, h("br"), h("span", { class: "muted" }, `Path loss across ${partial ? "the rest of " : ""}this pass; higher on the chart = stronger. Model: 3GPP TR 38.811 via OpenNTN on NVIDIA Sionna.`)));
 }

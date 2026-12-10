@@ -43,6 +43,7 @@ function setMode(mode) {
   state.ui?.setMode(mode);
   if (!state.renderer) return;
   if (mode === "zoom") {
+    state.renderer.setColorMode("constellation"); // no signal glow or stage colours during the intro
     state.renderer.setMode("zoom");
     state.renderer.playZoom().then(() => {
       if (state.mode === "zoom") setMode("orbit");
@@ -53,6 +54,7 @@ function setMode(mode) {
   state.explore?.onModeChange(mode);
   state.renderer.setColorMode(mode === "line" ? "stage" : mode === "lookup" ? "signal" : "constellation");
   state.renderer.setMode(mode === "line" ? "orbit" : mode);
+  state.ui?.setSignal?.(mode === "lookup" ? state.renderer.signalNow?.() ?? null : null);
 }
 
 async function boot() {

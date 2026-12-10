@@ -21,7 +21,7 @@ export function mountCard({ satIndex, categories, getSatInfo, getSatState, onSho
       ok ? null : h("p", { class: "stale" }, "Could not load details for this satellite."),
       h("dl", { class: "facts" }, (ok ? m.rows : []).map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])),
       ok && (m.chip === "Amazon Leo" || m.chip === "Starlink" || info?.category === "leo" || info?.category === "starlink")
-        ? cardSignalBlock(passSignal(signalTable, info?.nextPass?.profile)) : null,
+        ? cardSignalBlock(passSignal(signalTable, info?.nextPass?.profile), !!info?.nextPass?.clippedStart) : null,
       ok && m.sky ? h("button", { type: "button", class: "btn", onclick: () => onShowInSky(m.sky.az, m.sky.el) }, "Show in sky") : null].filter(Boolean));
   };
 

@@ -27,12 +27,28 @@ test("fspl closed form: 550 km straight up at 20 GHz is 173.28 dB", () => {
   assert.ok(Math.abs(fsplDb(550, 20e9) - 173.278) < 0.01);
 });
 
-test("rowAt: nearest whole degree, null below 10 deg", () => {
+test("rowAt: 10 deg anchors exact, interpolated between, null below 10 deg", () => {
   assert.equal(rowAt(table, 9.9), null);
-  assert.equal(rowAt(table, 10.4).el, 10);
-  assert.equal(rowAt(table, 10.6).el, 11);
-  assert.equal(rowAt(table, 90).el, 90);
   assert.equal(rowAt(null, 45), null);
+  for (const el of [10, 20, 50, 90]) {
+    const r = rowAt(table, el), row = table.rows[el - MIN_EL_DEG];
+    for (const k of ["gasDb", "scintDb", "clutterDb", "pLos"]) assert.ok(Math.abs(r[k] - row[k]) < 1e-9, `${k} at ${el}`);
+  }
+  const mid = rowAt(table, 15);
+  assert.ok(Math.abs(mid.clutterDb - (table.rows[0].clutterDb + table.rows[10].clutterDb) / 2) < 1e-9);
+});
+
+test("no step across the old 10 deg band edges: loss is continuous", () => {
+  for (const edge of [14.5, 24.5, 44.5, 84.5]) {
+    const a = linkLoss(table, edge - 0.1, slantRangeKm(550, edge - 0.1)).totalDb;
+    const b = linkLoss(table, edge + 0.1, slantRangeKm(550, edge + 0.1)).totalDb;
+    assert.ok(Math.abs(a - b) < 0.5, `edge ${edge}: ${a} vs ${b}`);
+  }
+});
+
+test("lossBounds: malformed table degrades to null instead of throwing", () => {
+  assert.equal(lossBounds({ rows: [] }), null);
+  assert.equal(lossBounds({ ...table, refHeightKm: undefined }), null);
 });
 
 test("average loss falls monotonically as the satellite climbs (fixed height)", () => {

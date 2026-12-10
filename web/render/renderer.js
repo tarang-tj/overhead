@@ -196,7 +196,7 @@ export async function createOverheadRenderer({ canvas, sats, horizon, line, sign
     setSpeed(x) { sim.setSpeed(x); clockChanged(); },
     simTime: () => sim.now(),
     /** keys = category keys to show, or null for all. */
-    setCategoryFilter(keys) { satsObj.setShown(keys == null ? null : filterMask(keys)); },
+    setCategoryFilter(keys) { satsObj.setShown(keys == null ? null : filterMask(keys)); resignal(); },
     pickAt: q.pickAt,
     identifyAt: q.identifyAt,
     satState: q.satState,

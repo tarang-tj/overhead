@@ -19,11 +19,27 @@ export function fsplDb(rangeKm, freqHz) {
   return 32.45 + 20 * Math.log10(freqHz / 1e9) + 20 * Math.log10(rangeKm * 1000);
 }
 
-/** Table row for an elevation: the nearest whole degree, as OpenNTN was evaluated. Null below 10 deg. */
+const lerp = (a, b, t) => a + (b - a) * t;
+const rowOf = (table, el) => table.rows[Math.min(table.rows.length - 1, Math.max(0, el - MIN_EL_DEG))];
+
+/**
+ * Table values at an elevation, or null below 10 deg. TR 38.811 tabulates clutter,
+ * LoS probability and scintillation only every 10 deg (OpenNTN snaps to the nearest
+ * one), so those are interpolated linearly between the 10 deg anchors; a step of
+ * ~4 dB across 0.2 deg would otherwise flip the strongest link and stair-step the chart.
+ * Gas loss is smooth per degree and is interpolated between whole-degree rows.
+ */
 export function rowAt(table, elDeg) {
   if (!table?.rows?.length || !Number.isFinite(elDeg) || elDeg < MIN_EL_DEG) return null;
-  const i = Math.min(table.rows.length - 1, Math.round(elDeg) - MIN_EL_DEG);
-  return table.rows[i];
+  const el = Math.min(90, elDeg);
+  const lo = Math.min(80, Math.floor(el / 10) * 10), a = rowOf(table, lo), b = rowOf(table, lo + 10);
+  const t = (el - lo) / 10;
+  const g0 = rowOf(table, Math.floor(el)), g1 = rowOf(table, Math.ceil(el));
+  if (!a || !b || !g0 || !g1) return null;
+  return {
+    el, gasDb: lerp(g0.gasDb, g1.gasDb, el - Math.floor(el)),
+    scintDb: lerp(a.scintDb, b.scintDb, t), clutterDb: lerp(a.clutterDb, b.clutterDb, t), pLos: lerp(a.pLos, b.pLos, t),
+  };
 }
 
 /**
@@ -45,8 +61,10 @@ export function linkLoss(table, elDeg, rangeKm) {
 
 /** Best and worst average loss at the table's reference height: overhead (90 deg) and 10 deg up. */
 export function lossBounds(table) {
-  const at = (el) => linkLoss(table, el, slantRangeKm(table.refHeightKm, el)).totalDb;
-  return { best: at(90), worst: at(MIN_EL_DEG) };
+  if (!(table?.refHeightKm > 0)) return null;
+  const at = (el) => linkLoss(table, el, slantRangeKm(table.refHeightKm, el))?.totalDb;
+  const best = at(90), worst = at(MIN_EL_DEG);
+  return Number.isFinite(best) && Number.isFinite(worst) && worst > best ? { best, worst } : null;
 }
 
 /** 0 (as weak as a 10 deg link) .. 1 (as strong as straight overhead), clamped. */
